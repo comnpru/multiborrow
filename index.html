@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- ไลบรารีสแกน Barcode และ QR Code -->
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
 
   <style>
     body { font-family: 'Kanit', sans-serif; background-color: #fafafa; }
@@ -35,7 +37,7 @@
       position: fixed;
       bottom: 30px;
       right: 30px;
-      z-index: 100;
+      z-index: 40;
       box-shadow: 0 10px 25px rgba(204, 35, 102, 0.4);
       transform: scale(0);
       transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
@@ -54,7 +56,7 @@
 </head>
 <body>
 
-<header class="sticky top-0 z-50 bg-white border-b border-gray-200 shadow-sm">
+<header class="sticky top-0 z-30 bg-white border-b border-gray-200 shadow-sm">
   <div class="max-w-6xl mx-auto px-4 py-3 flex justify-between items-center">
     <div class="flex items-center space-x-2 cursor-pointer" onclick="showPage('home')">
       <i class="fa-solid fa-camera insta-text-gradient text-2xl"></i>
@@ -75,13 +77,21 @@
 
 <main class="max-w-6xl mx-auto px-2 md:px-4 py-4 md:py-6">  
   <div id="homeFilterBar" class="flex flex-col md:flex-row gap-4 mb-8 items-center justify-between bg-white p-4 rounded-xl card-shadow">
-    <div class="flex flex-col md:flex-row gap-2 w-full md:w-1/2">
-      <div class="relative w-full">
-        <i class="fa-solid fa-search absolute left-3 top-3 text-gray-400"></i>
-        <input type="text" id="searchInput" onkeyup="filterItems()" placeholder="ค้นหาชื่อ หรือ รหัส/SN อุปกรณ์..." 
-          class="w-full pl-10 pr-4 py-2 bg-gray-100 border-none rounded-lg focus:ring-2 focus:ring-pink-500 outline-none transition text-sm">
+    <div class="flex flex-col md:flex-row gap-2 w-full md:w-3/5">
+      <div class="flex gap-2 w-full">
+        <div class="relative flex-1">
+          <i class="fa-solid fa-search absolute left-3 top-3 text-gray-400"></i>
+          <input type="text" id="searchInput" onkeyup="filterItems()" placeholder="ค้นหาชื่อ หรือ รหัส/SN อุปกรณ์..." 
+            class="w-full pl-10 pr-4 py-2 bg-gray-100 border-none rounded-lg focus:ring-2 focus:ring-pink-500 outline-none transition text-sm">
+        </div>
+        <!-- ปุ่มเปิดกล้องสแกน Barcode / QR Code -->
+        <button type="button" onclick="openBarcodeScanner()" 
+          class="insta-gradient text-white px-3.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap flex items-center gap-1.5 shadow-sm hover:opacity-90 transition">
+          <i class="fa-solid fa-qrcode"></i>
+          <span>สแกน</span>
+        </button>
       </div>
-      <select id="typeFilter" onchange="filterItems()" class="w-full md:w-1/3 bg-gray-100 border-none rounded-lg py-2 px-3 text-sm text-gray-600 focus:ring-2 focus:ring-pink-500 outline-none transition cursor-pointer">
+      <select id="typeFilter" onchange="filterItems()" class="w-full md:w-44 bg-gray-100 border-none rounded-lg py-2 px-3 text-sm text-gray-600 focus:ring-2 focus:ring-pink-500 outline-none transition cursor-pointer">
         <option value="">ทุกประเภท</option>
       </select>
     </div>
@@ -189,13 +199,36 @@
   <span>ยืม <span id="cartCount">0</span> รายการ</span>
 </button>
 
+<!-- Modal สำหรับสแกน Barcode / QR Code -->
+<div id="barcodeModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-sm p-4" onclick="if(event.target === this) closeBarcodeScanner()">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+    <div class="px-5 py-4 border-b border-gray-100 flex justify-between items-center">
+      <h3 class="font-bold text-gray-800 flex items-center text-base">
+        <i class="fa-solid fa-barcode text-pink-600 mr-2 text-lg"></i> สแกน Barcode / QR Code
+      </h3>
+      <button type="button" onclick="closeBarcodeScanner()" class="text-gray-400 hover:text-gray-600 text-xl leading-none px-2">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+    <div class="p-5 text-center">
+      <p class="text-xs text-gray-500 mb-3">นำกล้องไปจ่อที่บาร์โค้ด หรือ QR Code รหัส/Serial Number ที่ตัวอุปกรณ์</p>
+      <div id="reader" class="w-full rounded-xl overflow-hidden bg-black min-h-[240px]"></div>
+    </div>
+    <div class="px-5 py-3 bg-gray-50 border-t border-gray-100 flex justify-end">
+      <button type="button" onclick="closeBarcodeScanner()" class="px-5 py-2 bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-full text-sm font-medium transition">
+        ปิดกล้อง
+      </button>
+    </div>
+  </div>
+</div>
+
 <script>
   // =========================================================================
-  // ตั้งค่าการเชื่อมต่อ Supabase และ NPRU SSO (นำค่าจากโปรเจกต์ของคุณมาใส่ตรงนี้)
+  // ตั้งค่าการเชื่อมต่อ Supabase และ NPRU SSO (ใส่ค่าจริงของคุณตรง 2 บรรทัดแรก)
   // =========================================================================
-  const SUPABASE_URL = 'https://cmqyptjxgjgzkmjjphah.supabase.co';
-  const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNtcXlwdGp4Z2pnemttampwaGFoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyMTIxNjIsImV4cCI6MjExMjc4ODE2Mn0.Cs5DF9AJaBEaAe3dnGhyJceA7N-A4wbm8P68G_tiBVc';
-const SSO_API_URL = `${SUPABASE_URL}/functions/v1/npru-sso`;
+  const SUPABASE_URL = 'https://YOUR_PROJECT_ID.supabase.co';
+  const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+  const SSO_API_URL = `${SUPABASE_URL}/functions/v1/npru-sso`;
 
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -485,7 +518,103 @@ const SSO_API_URL = `${SUPABASE_URL}/functions/v1/npru-sso`;
     else btn.classList.remove('visible');
   }
 
- // --- User Management (เชื่อมต่อ NPRU SSO) ---
+  // --- Barcode / QR Code Scanner Logic ---
+  let html5QrCode = null;
+  let isScannerRunning = false;
+
+  function openBarcodeScanner() {
+    const modal = document.getElementById('barcodeModal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+
+    setTimeout(() => {
+      html5QrCode = new Html5Qrcode("reader");
+      html5QrCode.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 250, height: 150 } },
+        async (decodedText) => {
+          const code = decodedText.trim();
+          await closeBarcodeScanner();
+
+          // 1. ใส่รหัสที่สแกนได้ลงช่องค้นหาและกรองทันที
+          document.getElementById('searchInput').value = code;
+          filterItems();
+
+          // 2. ค้นหาอุปกรณ์ที่ตรงกัน (รองรับทั้งรหัสเต็ม เช่น "SN: 4624228" หรือเฉพาะเลข "4624228")
+          const cleanCode = code.replace(/^sn[:\s]*/i, '').trim().toLowerCase();
+          let matchedItem = allData.find(item => {
+            const rawId = item.id.trim().toLowerCase();
+            const cleanId = item.id.replace(/^sn[:\s]*/i, '').trim().toLowerCase();
+            return rawId === code.toLowerCase() || (cleanCode !== '' && cleanId === cleanCode);
+          });
+
+          if (!matchedItem) {
+            matchedItem = allData.find(item =>
+              item.id.toLowerCase().includes(code.toLowerCase()) ||
+              item.name.toLowerCase().includes(code.toLowerCase())
+            );
+          }
+
+          // 3. จัดการเลือกเข้าตะกร้าอัตโนมัติ
+          if (matchedItem) {
+            if (matchedItem.available > 0) {
+              const alreadyInCart = cart.some(c => c.id === matchedItem.id);
+              if (!alreadyInCart) {
+                toggleCart(matchedItem.id);
+                Swal.fire({
+                  title: 'สแกนสำเร็จ!',
+                  text: `เลือก "${matchedItem.name}" (${matchedItem.id}) เรียบร้อยแล้ว`,
+                  icon: 'success',
+                  timer: 1500,
+                  showConfirmButton: false
+                });
+              } else {
+                Swal.fire({
+                  title: 'อยู่ในตะกร้าแล้ว',
+                  text: `"${matchedItem.name}" (${matchedItem.id}) ถูกเลือกไว้แล้ว`,
+                  icon: 'info',
+                  timer: 1500,
+                  showConfirmButton: false
+                });
+              }
+            } else {
+              Swal.fire('แจ้งเตือน', `อุปกรณ์ "${matchedItem.name}" (${matchedItem.id}) กำลังถูกยืมอยู่ ไม่สามารถเลือกได้`, 'warning');
+            }
+          } else {
+            Swal.fire('ไม่พบข้อมูล', `ไม่พบอุปกรณ์ที่มีรหัสหรือ Serial Number "${code}" ในระบบ`, 'info');
+          }
+        },
+        () => {
+          // ระหว่างกำลังส่องหากรอบบาร์โค้ด
+        }
+      ).then(() => {
+        isScannerRunning = true;
+      }).catch((err) => {
+        console.error(err);
+        closeBarcodeScanner();
+        Swal.fire('ไม่สามารถเปิดกล้องได้', 'กรุณาอนุญาตให้เบราว์เซอร์เข้าถึงกล้องถ่ายรูป', 'error');
+      });
+    }, 200);
+  }
+
+  async function closeBarcodeScanner() {
+    const modal = document.getElementById('barcodeModal');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+
+    if (html5QrCode && isScannerRunning) {
+      try {
+        await html5QrCode.stop();
+        html5QrCode.clear();
+      } catch (err) {
+        console.error('Failed to stop scanner:', err);
+      } finally {
+        isScannerRunning = false;
+      }
+    }
+  }
+
+  // --- User Management (เชื่อมต่อ NPRU SSO) ---
   async function performLogin(title = 'เข้าสู่ระบบ SSO NPRU') {
     const { value: loginData } = await Swal.fire({
       title: `<span class="text-xl font-bold text-[#cc2366]">${title}</span>`,
