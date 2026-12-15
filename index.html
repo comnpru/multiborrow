@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ระบบยืม-คืนอุปกรณ์ Multimedia</title>
+  <link rel="icon" type="image/png" href="https://lh3.googleusercontent.com/d/1oFDdVmyYUZb425B5y-GnqszAYgK0GdyS">
   <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
@@ -14,7 +15,11 @@
   <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
 
   <style>
-    body { font-family: 'Kanit', sans-serif; background-color: #fafafa; }
+    html, body { font-family: 'Kanit', sans-serif;
+      background-color: #fafafa;
+      overflow-x: hidden;
+      max-width: 100%;
+    }
     
     /* Instagram Gradient */
     .insta-gradient {
@@ -32,16 +37,23 @@
     .loader { border-top-color: #bc1888; -webkit-animation: spinner 1.5s linear infinite; animation: spinner 1.5s linear infinite; }
     @keyframes spinner { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
   
-    /* Floating Cart Button */
+   /* Floating Cart Button */
     .cart-fab {
       position: fixed;
-      bottom: 30px;
-      right: 30px;
+      bottom: 20px;
+      right: 16px;
       z-index: 40;
       box-shadow: 0 10px 25px rgba(204, 35, 102, 0.4);
       transform: scale(0);
       transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
       cursor: pointer;
+      white-space: nowrap;
+    }
+    @media (min-width: 768px) {
+      .cart-fab {
+        bottom: 30px;
+        right: 30px;
+      }
     }
     .cart-fab.visible { transform: scale(1); }
     
@@ -57,28 +69,31 @@
 <body>
 
 <header class="sticky top-0 z-30 bg-white border-b border-gray-200 shadow-sm">
-  <div class="max-w-6xl mx-auto px-4 py-3 flex justify-between items-center">
+  <div class="max-w-6xl mx-auto px-3 md:px-4 py-2.5 md:py-3 flex flex-wrap justify-between items-center gap-2">
+    <!-- โลโก้ด้านซ้าย -->
     <div class="flex items-center space-x-2 cursor-pointer" onclick="showPage('home')">
-      <i class="fa-solid fa-camera insta-text-gradient text-2xl"></i>
-      <h1 class="text-2xl font-bold insta-text-gradient tracking-tight">Multimedia</h1>
+      <i class="fa-solid fa-camera insta-text-gradient text-xl md:text-2xl"></i>
+      <h1 class="text-xl md:text-2xl font-bold insta-text-gradient tracking-tight">Multimedia</h1>
     </div>
-    
-    <div class="flex items-center space-x-4">
-      <div class="flex space-x-1 bg-gray-100 p-1 rounded-lg">
-        <button onclick="showPage('home')" id="nav-home" class="px-4 py-1.5 rounded-md text-sm font-medium bg-white shadow-sm text-gray-800 transition">ยืมของ</button>
-        <button onclick="showPage('dashboard')" id="nav-dashboard" class="px-4 py-1.5 rounded-md text-sm font-medium text-gray-500 hover:text-gray-800 transition">ภาพรวม</button>
-        <button onclick="showPage('history')" id="nav-history" class="px-3 py-1.5 rounded-md text-sm font-medium text-gray-500 hover:text-gray-800 transition">ประวัติการยืม</button>
-      </div>
 
+    <!-- ชื่อผู้ใช้งาน + ปุ่ม Admin (อยู่แถวบนขวาเสมอ มองเห็นชัดบนมือถือ) -->
+    <div class="flex items-center gap-2 md:order-3">
       <div id="user-display" class="flex items-center"></div>
-      <a href="admin.html" class="px-3 py-1.5 rounded-full text-xs font-bold text-red-600 border border-red-200 bg-red-50 hover:bg-red-100 transition whitespace-nowrap">
-  <i class="fa-solid fa-user-shield mr-1"></i> Admin
-</a>
+      <a href="admin.html" class="px-2.5 py-1.5 rounded-full text-xs font-bold text-red-600 border border-red-200 bg-red-50 hover:bg-red-100 transition whitespace-nowrap">
+        <i class="fa-solid fa-user-shield mr-1"></i>Admin
+      </a>
+    </div>
+
+    <!-- เมนูนำทาง (เต็มแถวล่างบนมือถือ / อยู่ตรงกลางบนจอคอม) -->
+    <div class="w-full md:w-auto md:order-2 grid grid-cols-3 md:flex gap-1 bg-gray-100 p-1 rounded-lg">
+      <button onclick="showPage('home')" id="nav-home" class="px-2 md:px-4 py-1.5 rounded-md text-xs md:text-sm font-medium bg-white shadow-sm text-gray-800 transition whitespace-nowrap text-center">ยืมของ</button>
+      <button onclick="showPage('dashboard')" id="nav-dashboard" class="px-2 md:px-4 py-1.5 rounded-md text-xs md:text-sm font-medium text-gray-500 hover:text-gray-800 transition whitespace-nowrap text-center">ภาพรวม</button>
+      <button onclick="showPage('history')" id="nav-history" class="px-2 md:px-3 py-1.5 rounded-md text-xs md:text-sm font-medium text-gray-500 hover:text-gray-800 transition whitespace-nowrap text-center">ประวัติการยืม</button>
     </div>
   </div>
 </header>
 
-<main class="max-w-6xl mx-auto px-2 md:px-4 py-4 md:py-6">  
+<main class="max-w-6xl mx-auto px-2 md:px-4 pt-4 pb-24 md:py-6"> 
   <div id="homeFilterBar" class="flex flex-col md:flex-row gap-4 mb-8 items-center justify-between bg-white p-4 rounded-xl card-shadow">
     <div class="flex flex-col md:flex-row gap-2 w-full md:w-3/5">
       <div class="flex gap-2 w-full">
@@ -99,14 +114,14 @@
       </select>
     </div>
     
-    <div class="flex space-x-2 w-full md:w-auto overflow-x-auto pb-1 md:pb-0" id="filterContainer">
-      <button onclick="setFilter('all')" class="filter-btn px-4 py-1.5 rounded-full text-sm font-medium bg-gray-800 text-white transition whitespace-nowrap" data-status="all">ทั้งหมด</button>
-      <button onclick="setFilter('available')" class="filter-btn px-4 py-1.5 rounded-full text-sm font-medium bg-gray-100 text-gray-600 hover:bg-gray-200 transition whitespace-nowrap" data-status="available">พร้อมใช้งาน</button>
-      <button onclick="setFilter('borrowed')" class="filter-btn px-4 py-1.5 rounded-full text-sm font-medium bg-gray-100 text-gray-600 hover:bg-gray-200 transition whitespace-nowrap" data-status="borrowed">ใช้งานอยู่</button>
-      <button onclick="showMyActiveLoans()" id="nav-return" class="px-3 py-1.5 rounded-md text-sm font-medium text-pink-600 bg-pink-50 hover:bg-pink-100 transition whitespace-nowrap">
-        <i class="fa-solid fa-box-open mr-1"></i> คืนอุปกรณ์
-      </button>
-    </div>
+<div class="flex flex-wrap gap-2 w-full md:w-auto" id="filterContainer">
+   <button onclick="setFilter('all')" class="filter-btn px-3.5 py-1.5 rounded-full text-xs md:text-sm font-medium bg-gray-800 text-white transition whitespace-nowrap" data-status="all">ทั้งหมด</button>
+   <button onclick="setFilter('available')" class="filter-btn px-3.5 py-1.5 rounded-full text-xs md:text-sm font-medium bg-gray-100 text-gray-600 hover:bg-gray-200 transition whitespace-nowrap" data-status="available">พร้อมใช้งาน</button>
+   <button onclick="setFilter('borrowed')" class="filter-btn px-3.5 py-1.5 rounded-full text-xs md:text-sm font-medium bg-gray-100 text-gray-600 hover:bg-gray-200 transition whitespace-nowrap" data-status="borrowed">ใช้งานอยู่</button>
+   <button onclick="showMyActiveLoans()" id="nav-return" class="px-3.5 py-1.5 rounded-full text-xs md:text-sm font-medium text-pink-600 bg-pink-50 hover:bg-pink-100 transition whitespace-nowrap">
+     <i class="fa-solid fa-box-open mr-1"></i>คืนอุปกรณ์
+   </button>
+ </div>
   </div>
 
   <div id="loading" class="flex justify-center items-center py-20">
@@ -197,7 +212,7 @@
   <div id="equipmentGrid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-6 hidden"></div>
 </main>
 
-<button id="cartBtn" onclick="checkout()" class="cart-fab insta-gradient text-white px-6 py-4 rounded-full font-bold flex items-center space-x-3 text-lg">
+<button id="cartBtn" onclick="checkout()" class="cart-fab insta-gradient text-white px-4 py-3 md:px-6 md:py-4 rounded-full font-bold flex items-center space-x-2 md:space-x-3 text-base md:text-lg">
   <i class="fa-solid fa-shopping-bag"></i>
   <span>ยืม <span id="cartCount">0</span> รายการ</span>
 </button>
