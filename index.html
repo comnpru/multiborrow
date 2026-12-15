@@ -635,7 +635,7 @@
   // --- User Management (เชื่อมต่อ NPRU SSO) ---
   async function performLogin(title = 'เข้าสู่ระบบ SSO NPRU') {
     const { value: loginData } = await Swal.fire({
-      title: `<span class="text-xl font-bold text-[#cc2366]">${title}</span>`,
+      title: `<span class="text-base font-bold text-[#cc2366]">${title}</span>`,
       html: `
         <div class="space-y-3 mt-4">
           <input id="sso-username" class="swal2-input" placeholder="Username(SSO NPRU)" style="margin: 0 !important; width: 100%;">
@@ -882,7 +882,7 @@
     
     if (page === 'dashboard' || page === 'history') {
       if (!currentUser) {
-        const loggedIn = await performLogin('เข้าใช้งานด้วย Single Sign-On (SSO) มหาวิทยาลัยราชภัฏนครปฐม');
+        const loggedIn = await performLogin('เข้าใช้งานด้วย Single Sign-On มหาวิทยาลัยราชภัฏนครปฐม');
         if (!loggedIn) return;
       }
     }
