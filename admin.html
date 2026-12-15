@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="th" data-bs-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ระบบจัดการแอดมิน - Multimedia Borrow</title>
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="https://cdn.datatables.net/1.13.5/css/dataTables.bootstrap5.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    :root {
+      --ink: #1f2a4d;
+      --ink-soft: #6b7694;
+      --line: #e3e8f4;
+      --surface: #ffffff;
+      --page: #f4f7fe;
+    }
+    body { font-family: 'Kanit', sans-serif; background: var(--page); color: var(--ink); }
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+    .stat { padding: 14px 18px; }
+    .stat .num { font-size: 1.6rem; font-weight: 600; line-height: 1.1; }
+    .stat .lbl { color: var(--ink-soft); font-size: .85rem; }
+    .table-wrap { max-height: 68vh; overflow: auto; }
+    .table-wrap thead th, #txnTable thead th {
+      position: sticky; top: 0; z-index: 2; background: #f8faff;
+      color: var(--ink-soft); font-weight: 500; font-size: .85rem; border-bottom: 1px solid var(--line);
+    }
+    .thumb { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; background: #eef1fa; }
+    .thumb-empty { display: inline-flex; align-items: center; justify-content: center; color: #a3acc7; font-size: 1.1rem; }
+    .qty-bar { height: 5px; border-radius: 3px; background: #e8ecf7; overflow: hidden; width: 90px; }
+    .qty-bar > span { display: block; height: 100%; background: #2fa36b; }
+    .qty-bar > span.low { background: #d9822b; }
+    .qty-bar > span.zero { background: #d64545; }
+    .btn-icon { width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+    .seg .btn { border-color: var(--line); }
+    .seg .btn.active { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .print-only { display: none; }
+    @media print {
+      nav, .no-print, .col-image, .col-check, .col-actions { display: none !important; }
+      .print-only { display: block !important; }
+      body { background: #fff; }
+      .panel { border: 0; }
+      .table-wrap { max-height: none; overflow: visible; }
+      .table-wrap thead th { position: static; background: #fff; color: #000; border-bottom: 2px solid #000; }
+      td, th { font-size: 12pt; }
+      .qty-bar { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Navbar -->
+  <nav class="navbar bg-white border-bottom mb-4 no-print">
+    <div class="container py-1 d-flex flex-wrap gap-2 justify-content-between">
+      <div class="d-flex align-items-center gap-2">
+        <i class="fa-solid fa-user-shield text-danger"></i>
+        <span class="fw-semibold" id="pageTitle">จัดการอุปกรณ์</span>
+        <span class="badge bg-light text-secondary border fw-normal">
+          <i class="fa-solid fa-user me-1"></i><span id="adminUserLabel">-</span>
+        </span>
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+        <a href="index.html" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+          <i class="fa-solid fa-house me-1"></i> หน้าหลัก
+        </a>
+        <button type="button" id="tabTxnBtn" onclick="switchAdminSection('transactions')" class="btn btn-outline-primary btn-sm rounded-pill px-3">
+          <i class="fa-solid fa-clock-rotate-left me-1"></i> ประวัติการยืม-คืน
+        </button>
+        <button type="button" id="tabEqBtn" onclick="switchAdminSection('equipment')" class="btn btn-outline-secondary btn-sm rounded-pill px-3 active">
+          <i class="fa-solid fa-boxes-stacked me-1"></i> จัดการอุปกรณ์
+        </button>
+        <button type="button" id="logoutBtn" class="btn btn-outline-danger btn-sm rounded-pill px-3">
+          <i class="fa-solid fa-right-from-bracket me-1"></i> ออกจากระบบ
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ==================== SECTION 1: จัดการอุปกรณ์ ==================== -->
+  <div id="section-equipment" class="container pb-5 d-none">
+    <div class="print-only mb-3">
+      <h4 class="fw-bold mb-0">รายการอุปกรณ์</h4>
+      <div id="printDateText"></div>
+    </div>
+
+    <div class="row g-3 mb-3 no-print">
+      <div class="col-6 col-md-3"><div class="panel stat"><div class="num" id="eqStatItems">0</div><div class="lbl">รายการอุปกรณ์</div></div></div>
+      <div class="col-6 col-md-3"><div class="panel stat"><div class="num" id="eqStatUnits">0</div><div class="lbl">จำนวนรวม (ชิ้น)</div></div></div>
+      <div class="col-6 col-md-3"><div class="panel stat"><div class="num text-success" id="eqStatAvail">0</div><div class="lbl">พร้อมให้ยืม</div></div></div>
+      <div class="col-6 col-md-3"><div class="panel stat"><div class="num text-warning" id="eqStatBorrowed">0</div><div class="lbl">ถูกยืมอยู่</div></div></div>
+    </div>
+
+    <div class="panel p-3 p-md-4">
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-3 no-print">
+        <div class="input-group" style="max-width: 320px;">
+          <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
+          <input type="search" id="eqSearchInput" class="form-control" placeholder="ค้นหาชื่อ หรือรหัสอุปกรณ์">
+        </div>
+        <select id="eqTypeFilter" class="form-select" style="max-width: 200px;">
+          <option value="">ทุกประเภท</option>
+        </select>
+        <span class="text-muted small" id="eqResultCount"></span>
+        <button type="button" class="btn btn-danger btn-sm d-none" id="eqBulkDeleteBtn">
+          <i class="fa-solid fa-trash me-1"></i> ลบที่เลือก (<span id="eqBulkCount">0</span>)
+        </button>
+
+        <div class="ms-auto d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-outline-secondary" onclick="window.print()">
+            <i class="fa-solid fa-print me-1"></i> พิมพ์
+          </button>
+          <button type="button" class="btn btn-outline-secondary" onclick="exportEquipmentCSV()">
+            <i class="fa-solid fa-file-export me-1"></i> ส่งออก CSV
+          </button>
+          <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#importModal">
+            <i class="fa-solid fa-file-import me-1"></i> นำเข้า CSV
+          </button>
+          <button type="button" class="btn btn-primary fw-semibold" id="addEqBtn">
+            <i class="fa-solid fa-plus me-1"></i> เพิ่มอุปกรณ์
+          </button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="table table-hover align-middle mb-0" id="equipmentTable">
+          <thead>
+            <tr>
+              <th class="col-check text-center" style="width:42px;"><input type="checkbox" class="form-check-input" id="eqCheckAll"></th>
+              <th class="col-image" style="width:70px;">รูป</th>
+              <th>ชื่อ / รหัสอุปกรณ์</th>
+              <th>ประเภท</th>
+              <th>คงเหลือ</th>
+              <th>สถานะ</th>
+              <th class="col-actions text-end" style="width:100px;">จัดการ</th>
+            </tr>
+          </thead>
+          <tbody id="eqTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SECTION 2: จัดการข้อมูลการยืม-คืน ==================== -->
+  <div id="section-transactions" class="container pb-5 d-none">
+    <div class="row g-3 mb-3">
+      <div class="col-4"><div class="panel stat"><div class="num" id="txnStatTotal">0</div><div class="lbl">รายการทั้งหมด</div></div></div>
+      <div class="col-4"><div class="panel stat"><div class="num text-warning" id="txnStatActive">0</div><div class="lbl">ยืมอยู่</div></div></div>
+      <div class="col-4"><div class="panel stat"><div class="num text-success" id="txnStatReturned">0</div><div class="lbl">คืนแล้ว</div></div></div>
+    </div>
+
+    <div class="panel p-3 p-md-4">
+      <div class="d-flex flex-wrap gap-3 align-items-end mb-3">
+        <div>
+          <div class="small text-muted mb-1">สถานะ</div>
+          <div class="btn-group seg" role="group">
+            <button type="button" class="btn btn-sm active" data-status="">ทั้งหมด</button>
+            <button type="button" class="btn btn-sm" data-status="ยืมอยู่">ยืมอยู่</button>
+            <button type="button" class="btn btn-sm" data-status="คืนแล้ว">คืนแล้ว</button>
+          </div>
+        </div>
+        <div>
+          <label class="small text-muted mb-1" for="dateFrom">ยืมตั้งแต่</label>
+          <input type="date" id="dateFrom" class="form-control form-control-sm">
+        </div>
+        <div>
+          <label class="small text-muted mb-1" for="dateTo">ถึงวันที่</label>
+          <input type="date" id="dateTo" class="form-control form-control-sm">
+        </div>
+        <button type="button" id="clearTxnFilter" class="btn btn-sm btn-light">ล้างตัวกรอง</button>
+        <button type="button" id="txnBulkDeleteBtn" class="btn btn-sm btn-danger d-none">
+          <i class="fa-solid fa-trash me-1"></i> ลบที่เลือก (<span id="txnBulkCount">0</span>)
+        </button>
+        <button type="button" onclick="exportTransactionsCSV()" class="btn btn-outline-secondary btn-sm ms-auto">
+          <i class="fa-solid fa-file-export me-1"></i> ส่งออก Excel (CSV)
+        </button>
+      </div>
+
+      <div class="table-responsive">
+        <table id="txnTable" class="table table-hover align-middle w-100">
+          <thead>
+            <tr>
+              <th class="text-center" style="width:42px;"><input type="checkbox" class="form-check-input" id="txnCheckAll"></th>
+              <th>วันที่ยืม</th>
+              <th>ผู้ยืม</th>
+              <th>อุปกรณ์</th>
+              <th class="text-center">จำนวน</th>
+              <th>สถานะ</th>
+              <th>วันที่คืน</th>
+              <th class="text-end">จัดการ</th>
+            </tr>
+          </thead>
+          <tbody id="txnTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: เพิ่ม / แก้ไขอุปกรณ์ -->
+  <div class="modal fade" id="equipmentModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form class="modal-content" id="equipmentForm">
+        <div class="modal-header">
+          <h5 class="modal-title fw-semibold" id="equipmentModalTitle">เพิ่มอุปกรณ์</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label small fw-semibold" for="f_id">รหัสอุปกรณ์ / SN</label>
+            <input type="text" id="f_id" class="form-control" placeholder="เช่น SN: 4624228" required maxlength="100">
+            <div class="form-text" id="idHelp">รหัสต้องไม่ซ้ำกับอุปกรณ์อื่น</div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold" for="f_name">ชื่ออุปกรณ์</label>
+            <input type="text" id="f_name" class="form-control" placeholder="เช่น Sony A7 III" required maxlength="150">
+          </div>
+          <div class="row g-3 mb-3">
+            <div class="col-7">
+              <label class="form-label small fw-semibold" for="f_type">ประเภท</label>
+              <input type="text" id="f_type" class="form-control" list="typeList" placeholder="เช่น กล้อง" required maxlength="100">
+              <datalist id="typeList"></datalist>
+            </div>
+            <div class="col-5">
+              <label class="form-label small fw-semibold" for="f_qty">จำนวนทั้งหมด</label>
+              <input type="number" id="f_qty" class="form-control" value="1" min="1" required>
+            </div>
+          </div>
+          <div class="mb-1">
+            <label class="form-label small fw-semibold" for="f_image">รูปภาพ <span class="text-muted fw-normal">(ไม่บังคับ ไม่เกิน 2 MB)</span></label>
+            <div id="currentImageWrap" class="d-none mb-2 d-flex align-items-center gap-2">
+              <img id="currentImage" class="thumb" alt="">
+              <span class="small text-muted">รูปปัจจุบัน เลือกไฟล์ใหม่เพื่อเปลี่ยน</span>
+            </div>
+            <input type="file" id="f_image" class="form-control" accept="image/*">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">ยกเลิก</button>
+          <button type="submit" class="btn btn-primary fw-semibold" id="saveEqBtn">
+            <i class="fa-solid fa-floppy-disk me-1"></i> บันทึก
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: นำเข้า CSV -->
+  <div class="modal fade" id="importModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form class="modal-content" id="importForm">
+        <div class="modal-header">
+          <h5 class="modal-title fw-semibold">นำเข้ารายการอุปกรณ์</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <ol class="small ps-3 mb-3">
+            <li class="mb-1">ดาวน์โหลดไฟล์ตัวอย่าง แล้วกรอกข้อมูลใน Excel
+              <a href="javascript:void(0)" onclick="downloadSampleCSV()" class="fw-semibold">ดาวน์โหลดไฟล์ตัวอย่าง</a>
+            </li>
+            <li class="mb-1">บันทึกเป็น <b>CSV (UTF-8)</b></li>
+            <li>เลือกไฟล์ด้านล่างแล้วกดนำเข้า</li>
+          </ol>
+          <div class="small text-muted mb-3">
+            คอลัมน์ที่ต้องมี: <span class="font-monospace">EquipmentID, Name, Type, Total_Qty</span><br>
+            รหัสที่ซ้ำกับในระบบหรือซ้ำในไฟล์จะถูกข้าม รูปภาพเพิ่มภายหลังได้ที่ปุ่มแก้ไข
+          </div>
+          <input type="file" id="importFile" class="form-control" accept=".csv,text/csv" required>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">ยกเลิก</button>
+          <button type="submit" class="btn btn-primary fw-semibold">
+            <i class="fa-solid fa-file-import me-1"></i> นำเข้า
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.datatables.net/1.13.5/js/jquery.dataTables.min.js"></script>
+  <script src="https://cdn.datatables.net/1.13.5/js/dataTables.bootstrap5.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+  <script>
+    // =========================================================================
+    // ตั้งค่าการเชื่อมต่อ Supabase (ใส่ค่าเดียวกับไฟล์ index.html)
+    // =========================================================================
+    const SUPABASE_URL = 'https://YOUR_PROJECT_ID.supabase.co';
+    const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const LATE_DAYS = 7;
+    const eqModal = new bootstrap.Modal('#equipmentModal');
+    const importModal = new bootstrap.Modal('#importModal');
+    let eqMode = 'add';
+    let equipments = [];
+    let transactions = [];
+    let txnDataTable = null;
+    let adminSession = null;
+
+    const escapeHtml = s => $('<div>').text(s ?? '').html();
+
+    function formatThaiDateTime(isoStr) {
+      if (!isoStr) return '-';
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return isoStr;
+      const day = String(d.getDate()).padStart(2, '0');
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const year = d.getFullYear() + 543;
+      const hr = String(d.getHours()).padStart(2, '0');
+      const min = String(d.getMinutes()).padStart(2, '0');
+      return `${day}/${month}/${year} ${hr}:${min}`;
+    }
+
+    function getLocalDateStr(isoStr) {
+      if (!isoStr) return '';
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return '';
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function handleAuthError(res) {
+      if (res && res.status === 'unauthorized') {
+        sessionStorage.removeItem('multiborrow_admin');
+        Swal.fire('หมดเวลาเข้าสู่ระบบ', res.message, 'warning').then(() => location.reload());
+        return true;
+      }
+      return false;
+    }
+
+    // ---------- ตรวจสอบสิทธิ์เข้าหน้า Admin ----------
+    async function ensureAdminAuth() {
+      const saved = sessionStorage.getItem('multiborrow_admin');
+      if (saved) {
+        adminSession = JSON.parse(saved);
+        $('#adminUserLabel').text(adminSession.username);
+        return true;
+      }
+
+      const { value: creds } = await Swal.fire({
+        title: '<i class="fa-solid fa-user-shield text-danger me-2"></i>เข้าสู่ระบบ Admin',
+        html: `
+          <div class="text-start small text-muted mb-2">กรุณากรอกบัญชีผู้ดูแลระบบเพื่อจัดการข้อมูล</div>
+          <input id="adm-user" class="form-control mb-2" placeholder="Username">
+          <input id="adm-pass" type="password" class="form-control" placeholder="Password">
+        `,
+        allowOutsideClick: false,
+        allowEscapeKey: false,
+        showCancelButton: true,
+        confirmButtonText: 'เข้าสู่ระบบ',
+        cancelButtonText: 'กลับหน้าหลัก',
+        confirmButtonColor: '#3452d6',
+        preConfirm: async () => {
+          const username = $('#adm-user').val().trim();
+          const password = $('#adm-pass').val();
+          if (!username || !password) {
+            Swal.showValidationMessage('กรุณากรอก Username และ Password');
+            return false;
+          }
+          const { data, error } = await sb.rpc('admin_login', {
+            p_username: username,
+            p_password: password
+          });
+          if (error || !data?.success) {
+            Swal.showValidationMessage(error?.message || data?.message || 'เข้าสู่ระบบไม่สำเร็จ');
+            return false;
+          }
+          return data;
+        }
+      });
+
+      if (!creds) {
+        window.location.href = 'index.html';
+        return false;
+      }
+
+      adminSession = creds;
+      sessionStorage.setItem('multiborrow_admin', JSON.stringify(adminSession));
+      $('#adminUserLabel').text(adminSession.username);
+      return true;
+    }
+
+    // ---------- โหลดข้อมูลทั้งหมด ----------
+    async function loadAllAdminData() {
+      Swal.fire({ title: 'กำลังโหลดข้อมูล...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+      const [eqRes, txRes] = await Promise.all([
+        sb.from('equipment').select('*').order('id', { ascending: true }),
+        sb.from('transactions').select('*').order('borrow_date', { ascending: false })
+      ]);
+
+      Swal.close();
+
+      if (eqRes.error || txRes.error) {
+        Swal.fire('โหลดข้อมูลไม่สำเร็จ', (eqRes.error || txRes.error).message, 'error');
+        return;
+      }
+
+      equipments = eqRes.data || [];
+      transactions = txRes.data || [];
+
+      const now = new Date();
+      $('#printDateText').text(`ข้อมูล ณ วันที่ ${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear() + 543}`);
+
+      renderEquipmentSection();
+      renderTransactionsSection();
+    }
+
+    function switchAdminSection(sec) {
+      if (sec === 'transactions') {
+        $('#section-equipment').addClass('d-none');
+        $('#section-transactions').removeClass('d-none');
+        $('#tabTxnBtn').addClass('active');
+        $('#tabEqBtn').removeClass('active');
+        $('#pageTitle').text('จัดการข้อมูลการยืม-คืน');
+        if (txnDataTable) txnDataTable.columns.adjust().draw(false);
+      } else {
+        $('#section-transactions').addClass('d-none');
+        $('#section-equipment').removeClass('d-none');
+        $('#tabEqBtn').addClass('active');
+        $('#tabTxnBtn').removeClass('active');
+        $('#pageTitle').text('จัดการอุปกรณ์');
+      }
+    }
+
+    // =========================================================================
+    // SECTION 1: จัดการอุปกรณ์
+    // =========================================================================
+    function renderEquipmentSection() {
+      const totalItems = equipments.length;
+      const totalUnits = equipments.reduce((s, e) => s + (parseInt(e.total_qty) || 0), 0);
+      const availUnits = equipments.reduce((s, e) => s + (parseInt(e.available) || 0), 0);
+      const borrowedUnits = Math.max(0, totalUnits - availUnits);
+
+      $('#eqStatItems').text(totalItems);
+      $('#eqStatUnits').text(totalUnits);
+      $('#eqStatAvail').text(availUnits);
+      $('#eqStatBorrowed').text(borrowedUnits);
+
+      const types = [...new Set(equipments.map(e => e.type).filter(Boolean))].sort();
+      const curType = $('#eqTypeFilter').val();
+      $('#eqTypeFilter').html('<option value="">ทุกประเภท</option>' + types.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join(''));
+      $('#eqTypeFilter').val(curType);
+      $('#typeList').html(types.map(t => `<option value="${escapeHtml(t)}"></option>`).join(''));
+
+      const tbody = $('#eqTableBody').empty();
+      equipments.forEach(item => {
+        const total = parseInt(item.total_qty) || 1;
+        const avail = parseInt(item.available) || 0;
+        const pct = total > 0 ? Math.round((avail / total) * 100) : 0;
+        const barCls = avail === 0 ? 'zero' : (pct <= 30 ? 'low' : '');
+        const isReady = avail > 0 && item.status === 'พร้อมใช้งาน';
+
+        tbody.append(`
+          <tr data-id="${escapeHtml(item.id)}" data-name="${escapeHtml(item.name)}" data-type="${escapeHtml(item.type)}"
+              data-total="${total}" data-avail="${avail}" data-image="${escapeHtml(item.image_url || '')}">
+            <td class="col-check text-center"><input type="checkbox" class="form-check-input eq-row-check"></td>
+            <td class="col-image">
+              ${item.image_url
+                ? `<img src="${escapeHtml(item.image_url)}" class="thumb" alt="" loading="lazy">`
+                : `<span class="thumb thumb-empty"><i class="fa-regular fa-image"></i></span>`}
+            </td>
+            <td>
+              <div class="fw-semibold" style="font-size: 14px;">${escapeHtml(item.name)}</div>
+              <div class="small text-muted font-monospace">${escapeHtml(item.id)}</div>
+            </td>
+            <td><span class="badge bg-light text-dark border fw-normal">${escapeHtml(item.type)}</span></td>
+            <td>
+              <div class="fw-semibold" style="font-size: 12px;">${avail} / ${total}</div>
+              <div class="qty-bar mt-1"><span class="${barCls}" style="width: ${pct}%"></span></div>
+            </td>
+            <td><span class="badge bg-${isReady ? 'success' : 'secondary'} fw-normal">${isReady ? 'พร้อมใช้งาน' : 'ถูกยืม'}</span></td>
+            <td class="col-actions text-end text-nowrap">
+              <button type="button" class="btn btn-outline-primary btn-icon btn-eq-edit" title="แก้ไข"><i class="fa-solid fa-pen"></i></button>
+              <button type="button" class="btn btn-outline-danger btn-icon btn-eq-delete" title="ลบ"><i class="fa-solid fa-trash"></i></button>
+            </td>
+          </tr>
+        `);
+      });
+
+      tbody.append(`
+        <tr id="eqEmptyRow" class="${totalItems ? 'd-none' : ''}">
+          <td colspan="7" class="text-center py-5 text-muted">
+            ${totalItems ? 'ไม่พบอุปกรณ์ที่ตรงกับการค้นหา' : 'ยังไม่มีอุปกรณ์ในระบบ กด "เพิ่มอุปกรณ์" หรือ "นำเข้า CSV" เพื่อเริ่มต้น'}
+          </td>
+        </tr>
+      `);
+
+      applyEqFilter();
+    }
+
+    function applyEqFilter() {
+      const q = $('#eqSearchInput').val().trim().toLowerCase();
+      const type = $('#eqTypeFilter').val();
+      let shown = 0;
+
+      $('#eqTableBody tr[data-id]').each(function () {
+        const $r = $(this);
+        const text = ($r.attr('data-id') + ' ' + $r.attr('data-name')).toLowerCase();
+        const ok = (!q || text.includes(q)) && (!type || $r.attr('data-type') === type);
+        $r.toggle(ok);
+        if (ok) shown++;
+        else $r.removeClass('table-active').find('.eq-row-check').prop('checked', false);
+      });
+
+      const total = $('#eqTableBody tr[data-id]').length;
+      $('#eqEmptyRow').toggleClass('d-none', shown > 0 || total === 0);
+      $('#eqResultCount').text(total ? `แสดง ${shown} จาก ${total} รายการ` : '');
+      updateEqBulk();
+    }
+
+    $('#eqSearchInput').on('input', applyEqFilter);
+    $('#eqTypeFilter').on('change', applyEqFilter);
+
+    function updateEqBulk() {
+      const $checked = $('#eqTableBody tr[data-id] .eq-row-check:checked');
+      $('#eqBulkCount').text($checked.length);
+      $('#eqBulkDeleteBtn').toggleClass('d-none', $checked.length === 0);
+
+      const $vis = $('#eqTableBody tr[data-id]:visible .eq-row-check');
+      const c = $vis.filter(':checked').length;
+      $('#eqCheckAll').prop('checked', $vis.length > 0 && c === $vis.length).prop('indeterminate', c > 0 && c < $vis.length);
+    }
+
+    $('#eqCheckAll').on('change', function () {
+      const on = this.checked;
+      $('#eqTableBody tr[data-id]:visible .eq-row-check').prop('checked', on).closest('tr').toggleClass('table-active', on);
+      updateEqBulk();
+    });
+
+    $(document).on('change', '.eq-row-check', function () {
+      $(this).closest('tr').toggleClass('table-active', this.checked);
+      updateEqBulk();
+    });
+
+    // เพิ่ม / แก้ไขอุปกรณ์
+    $('#addEqBtn').on('click', () => {
+      eqMode = 'add';
+      $('#equipmentForm')[0].reset();
+      $('#equipmentModalTitle').text('เพิ่มอุปกรณ์');
+      $('#f_id').prop('readonly', false);
+      $('#idHelp').text('รหัสต้องไม่ซ้ำกับอุปกรณ์อื่น');
+      $('#currentImageWrap').addClass('d-none');
+      eqModal.show();
+    });
+
+    $(document).on('click', '.btn-eq-edit', function () {
+      const $r = $(this).closest('tr');
+      eqMode = 'edit';
+      $('#equipmentForm')[0].reset();
+      $('#equipmentModalTitle').text('แก้ไขอุปกรณ์');
+      $('#f_id').val($r.attr('data-id')).prop('readonly', true);
+      $('#idHelp').text('แก้ไขรหัสไม่ได้ (ใช้อ้างอิงในประวัติการยืม)');
+      $('#f_name').val($r.attr('data-name'));
+      $('#f_type').val($r.attr('data-type'));
+      $('#f_qty').val($r.attr('data-total'));
+      const img = $r.attr('data-image');
+      $('#currentImageWrap').toggleClass('d-none', !img);
+      if (img) $('#currentImage').attr('src', img);
+      eqModal.show();
+    });
+
+    $('#equipmentForm').on('submit', async function (e) {
+      e.preventDefault();
+      const file = $('#f_image')[0].files[0];
+      if (file && file.size > 2 * 1024 * 1024) {
+        Swal.fire('ไฟล์ใหญ่เกินไป', 'กรุณาเลือกรูปภาพขนาดไม่เกิน 2 MB', 'warning');
+        return;
+      }
+
+      const $btn = $('#saveEqBtn').prop('disabled', true);
+      Swal.fire({ title: 'กำลังบันทึก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+      try {
+        let uploadedUrl = null;
+        if (file) {
+          const ext = file.name.split('.').pop();
+          const safeName = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+          const { error: upErr } = await sb.storage.from('equipment-images').upload(safeName, file, { upsert: true });
+          if (upErr) throw upErr;
+          const { data: pub } = sb.storage.from('equipment-images').getPublicUrl(safeName);
+          uploadedUrl = pub.publicUrl;
+        }
+
+        const { data: res, error } = await sb.rpc('admin_upsert_equipment', {
+          p_token: adminSession.token,
+          p_mode: eqMode,
+          p_id: $('#f_id').val().trim(),
+          p_name: $('#f_name').val().trim(),
+          p_type: $('#f_type').val().trim(),
+          p_total_qty: parseInt($('#f_qty').val(), 10),
+          p_image_url: uploadedUrl
+        });
+
+        if (error) throw error;
+        if (handleAuthError(res)) return;
+
+        if (res.status === 'success') {
+          eqModal.hide();
+          Swal.fire({ title: 'บันทึกแล้ว', text: res.message, icon: 'success', timer: 1200, showConfirmButton: false });
+          await loadAllAdminData();
+        } else {
+          Swal.fire('บันทึกไม่สำเร็จ', res.message, 'error');
+        }
+      } catch (err) {
+        Swal.fire('เกิดข้อผิดพลาด', err.message, 'error');
+      } finally {
+        $btn.prop('disabled', false);
+      }
+    });
+
+    // ลบอุปกรณ์ (เดี่ยว / หลายรายการ)
+    $(document).on('click', '.btn-eq-delete', function () {
+      const $r = $(this).closest('tr');
+      const id = $r.attr('data-id'), name = $r.attr('data-name');
+      Swal.fire({
+        title: 'ลบอุปกรณ์นี้?',
+        html: `<b>${escapeHtml(name)}</b><br><span class="text-muted small">${escapeHtml(id)}</span><br><br>การลบไม่สามารถย้อนกลับได้`,
+        icon: 'warning', showCancelButton: true, confirmButtonColor: '#dc3545', confirmButtonText: 'ลบ', cancelButtonText: 'ยกเลิก'
+      }).then(async (r) => {
+        if (!r.isConfirmed) return;
+        const { data: res, error } = await sb.rpc('admin_delete_equipment_batch', { p_token: adminSession.token, p_ids: [id] });
+        if (error) return Swal.fire('ผิดพลาด', error.message, 'error');
+        if (handleAuthError(res)) return;
+        if (res.status === 'success') {
+          Swal.fire({ title: 'ลบแล้ว', icon: 'success', timer: 1000, showConfirmButton: false });
+          await loadAllAdminData();
+        } else {
+          Swal.fire('ลบไม่ได้', res.message, 'error');
+        }
+      });
+    });
+
+    $('#eqBulkDeleteBtn').on('click', function () {
+      const items = $('#eqTableBody tr[data-id]').filter((_, tr) => $(tr).find('.eq-row-check').prop('checked')).map((_, tr) => ({
+        id: $(tr).attr('data-id'), name: $(tr).attr('data-name')
+      })).get();
+      if (!items.length) return;
+
+      const preview = items.slice(0, 8).map(i => `<li>${escapeHtml(i.name)} <span class="text-muted font-monospace">(${escapeHtml(i.id)})</span></li>`).join('');
+      const more = items.length > 8 ? `<li class="text-muted">และอีก ${items.length - 8} รายการ</li>` : '';
+
+      Swal.fire({
+        title: `ลบอุปกรณ์ ${items.length} รายการ?`,
+        html: `<ul class="text-start small mb-3" style="max-height:200px;overflow:auto">${preview}${more}</ul>หากมีรายการใดยังมีผู้ยืมอยู่ จะไม่มีรายการใดถูกลบ`,
+        icon: 'warning', showCancelButton: true, confirmButtonColor: '#dc3545', confirmButtonText: `ลบ ${items.length} รายการ`, cancelButtonText: 'ยกเลิก'
+      }).then(async (r) => {
+        if (!r.isConfirmed) return;
+        const { data: res, error } = await sb.rpc('admin_delete_equipment_batch', {
+          p_token: adminSession.token, p_ids: items.map(i => i.id)
+        });
+        if (error) return Swal.fire('ผิดพลาด', error.message, 'error');
+        if (handleAuthError(res)) return;
+        if (res.status === 'success') {
+          Swal.fire({ title: 'ลบแล้ว', text: res.message, icon: 'success', timer: 1200, showConfirmButton: false });
+          await loadAllAdminData();
+        } else {
+          Swal.fire('ลบไม่ได้', res.message, 'error');
+        }
+      });
+    });
+
+    // CSV Import / Export อุปกรณ์
+    function downloadCSVFile(filename, rows) {
+      const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+    }
+
+    function exportEquipmentCSV() {
+      const header = ['EquipmentID', 'Name', 'Type', 'Status', 'Total_Qty', 'Available', 'ImageURL'];
+      const body = equipments.map(e => [e.id, e.name, e.type, e.status, e.total_qty, e.available, e.image_url || '']);
+      downloadCSVFile(`equipment_${new Date().toISOString().slice(0, 10)}.csv`, [header, ...body]);
+    }
+
+    function downloadSampleCSV() {
+      downloadCSVFile('sample_equipment.csv', [
+        ['EquipmentID', 'Name', 'Type', 'Total_Qty'],
+        ['SN: CAM-001', 'Sony A7 IV', 'กล้อง', '1'],
+        ['SN: MEM-64G', 'SanDisk SD 64GB', 'Memory Cards', '3']
+      ]);
+    }
+
+    function parseCSV(text) {
+      const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim() !== '');
+      return lines.map(line => {
+        const res = [];
+        let cur = '', inQ = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+          else if (ch === '"') { inQ = !inQ; }
+          else if (ch === ',' && !inQ) { res.push(cur); cur = ''; }
+          else { cur += ch; }
+        }
+        res.push(cur);
+        return res;
+      });
+    }
+
+    $('#importForm').on('submit', async function (e) {
+      e.preventDefault();
+      const file = $('#importFile')[0].files[0];
+      if (!file) return;
+
+      const text = await file.text();
+      const parsed = parseCSV(text);
+      if (parsed.length < 2) {
+        Swal.fire('ไฟล์ไม่ถูกต้อง', 'ไม่พบข้อมูลรายการในไฟล์ CSV', 'error');
+        return;
+      }
+
+      const headers = parsed[0].map(h => h.trim().toLowerCase());
+      const idxId = headers.findIndex(h => h === 'equipmentid' || h === 'id');
+      const idxName = headers.findIndex(h => h === 'name');
+      const idxType = headers.findIndex(h => h === 'type');
+      const idxQty = headers.findIndex(h => h === 'total_qty' || h === 'qty');
+
+      if (idxId === -1 || idxName === -1 || idxType === -1) {
+        Swal.fire('หัวคอลัมน์ไม่ถูกต้อง', 'ต้องมีคอลัมน์ EquipmentID, Name, Type, Total_Qty', 'error');
+        return;
+      }
+
+      const payload = parsed.slice(1).map(cols => ({
+        id: cols[idxId] || '',
+        name: cols[idxName] || '',
+        type: cols[idxType] || '',
+        qty: idxQty > -1 ? (cols[idxQty] || '1') : '1'
+      }));
+
+      Swal.fire({ title: 'กำลังนำเข้า...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+      const { data: res, error } = await sb.rpc('admin_import_equipment', { p_token: adminSession.token, p_rows: payload });
+      if (error) return Swal.fire('ผิดพลาด', error.message, 'error');
+      if (handleAuthError(res)) return;
+
+      importModal.hide();
+      $('#importForm')[0].reset();
+      const notes = (res.skipped || []).map(s => `<li>${escapeHtml(s)}</li>`).join('');
+      Swal.fire({
+        title: 'นำเข้าเสร็จสิ้น',
+        html: `<div>${escapeHtml(res.message)}</div>` + (notes ? `<ul class="text-start small text-muted mt-3" style="max-height:180px;overflow:auto">${notes}</ul>` : ''),
+        icon: 'success'
+      });
+      await loadAllAdminData();
+    });
+
+    // =========================================================================
+    // SECTION 2: จัดการข้อมูลการยืม-คืน
+    // =========================================================================
+    $.fn.dataTable.ext.search.push(function (settings, data, dataIndex) {
+      if (settings.nTable.id !== 'txnTable') return true;
+      const from = $('#dateFrom').val();
+      const to = $('#dateTo').val();
+      if (!from && !to) return true;
+      const d = $(settings.aoData[dataIndex].nTr).attr('data-date');
+      if (!d) return false;
+      if (from && d < from) return false;
+      if (to && d > to) return false;
+      return true;
+    });
+
+    function renderTransactionsSection() {
+      const total = transactions.length;
+      const active = transactions.filter(t => t.status === 'ยืมอยู่').length;
+      const returned = total - active;
+
+      $('#txnStatTotal').text(total);
+      $('#txnStatActive').text(active);
+      $('#txnStatReturned').text(returned);
+
+      if (txnDataTable) {
+        txnDataTable.destroy();
+        txnDataTable = null;
+      }
+
+      const eqMap = Object.fromEntries(equipments.map(e => [e.id, e.name]));
+      const nowMs = Date.now();
+      const tbody = $('#txnTableBody').empty();
+
+      transactions.forEach(r => {
+        const isActive = r.status === 'ยืมอยู่';
+        const bTime = new Date(r.borrow_date).getTime();
+        const days = (isActive && !isNaN(bTime)) ? Math.max(0, Math.floor((nowMs - bTime) / 86400000)) : 0;
+        const eqName = eqMap[r.equipment_id] || r.equipment_id || '(อุปกรณ์ถูกลบ)';
+        const dateStr = getLocalDateStr(r.borrow_date);
+
+        tbody.append(`
+          <tr data-id="${escapeHtml(r.transaction_id)}" data-equipment="${escapeHtml(eqName)}"
+              data-borrower="${escapeHtml(r.borrower_name)}" data-qty="${r.qty}"
+              data-active="${isActive ? '1' : '0'}" data-date="${dateStr}">
+            <td class="text-center"><input type="checkbox" class="form-check-input txn-row-check"></td>
+            <td data-order="${escapeHtml(r.borrow_date)}">
+              <div class="small">${formatThaiDateTime(r.borrow_date)}</div>
+              <div class="text-muted font-monospace" style="font-size:.72rem;">${escapeHtml(r.transaction_id)}</div>
+            </td>
+            <td class="small">${escapeHtml(r.borrower_name)}</td>
+            <td>
+              <div class="small">${escapeHtml(eqName)}</div>
+              <div class="small text-muted font-monospace">${escapeHtml(r.equipment_id || '-')}</div>
+            </td>
+            <td class="text-center"><span class="badge bg-light text-dark border">${r.qty}</span></td>
+            <td data-search="${isActive ? 'ยืมอยู่' : 'คืนแล้ว'}">
+              ${isActive
+                ? `<span class="badge rounded-pill bg-warning text-dark px-3 py-2 fw-normal">ยืมอยู่</span>
+                   <div class="small mt-1 ${days >= LATE_DAYS ? 'text-danger fw-semibold' : 'text-muted'}">${days === 0 ? 'วันนี้' : 'ยืมมา ' + days + ' วัน'}</div>`
+                : `<span class="badge rounded-pill bg-success bg-opacity-10 text-success px-3 py-2 fw-normal">คืนแล้ว</span>`}
+            </td>
+            <td class="small text-muted">${formatThaiDateTime(r.return_date)}</td>
+            <td class="text-end text-nowrap">
+              <button type="button" class="btn btn-outline-primary btn-sm btn-txn-edit"><i class="fa-solid fa-pen-to-square me-1"></i> แก้ไข</button>
+              <button type="button" class="btn btn-outline-danger btn-icon btn-txn-delete" title="ลบรายการ"><i class="fa-solid fa-trash"></i></button>
+            </td>
+          </tr>
+        `);
+      });
+
+      txnDataTable = $('#txnTable').DataTable({
+        order: [[1, 'desc']],
+        pageLength: 25,
+        columnDefs: [{ orderable: false, targets: [0, 7] }],
+        language: { url: '//cdn.datatables.net/plug-ins/1.13.5/i18n/th.json' }
+      });
+
+      txnDataTable.on('draw', updateTxnBulk);
+      updateTxnBulk();
+    }
+
+    $('.seg .btn').on('click', function () {
+      $('.seg .btn').removeClass('active');
+      $(this).addClass('active');
+      const s = $(this).data('status');
+      if (txnDataTable) txnDataTable.column(5).search(s ? '^' + s + '$' : '', true, false).draw();
+    });
+
+    $('#dateFrom, #dateTo').on('change', () => { if (txnDataTable) txnDataTable.draw(); });
+
+    $('#clearTxnFilter').on('click', function () {
+      $('#dateFrom, #dateTo').val('');
+      $('.seg .btn').removeClass('active').first().addClass('active');
+      if (txnDataTable) txnDataTable.search('').column(5).search('').draw();
+    });
+
+    function updateTxnBulk() {
+      if (!txnDataTable) return;
+      const $checked = txnDataTable.$('.txn-row-check:checked', { search: 'applied' });
+      $('#txnBulkCount').text($checked.length);
+      $('#txnBulkDeleteBtn').toggleClass('d-none', $checked.length === 0);
+
+      const $page = txnDataTable.$('.txn-row-check', { page: 'current', search: 'applied' });
+      const c = $page.filter(':checked').length;
+      $('#txnCheckAll').prop('checked', $page.length > 0 && c === $page.length).prop('indeterminate', c > 0 && c < $page.length);
+    }
+
+    $('#txnCheckAll').on('change', function () {
+      if (!txnDataTable) return;
+      const on = this.checked;
+      txnDataTable.$('.txn-row-check', { page: 'current', search: 'applied' }).prop('checked', on).closest('tr').toggleClass('table-active', on);
+      updateTxnBulk();
+    });
+
+    $('#txnTable tbody').on('change', '.txn-row-check', function () {
+      $(this).closest('tr').toggleClass('table-active', this.checked);
+      updateTxnBulk();
+    });
+
+    // แก้ไขรายการยืม-คืน / บันทึกคืนแทนผู้ยืม
+    $('#txnTable tbody').on('click', '.btn-txn-edit', function () {
+      const $r = $(this).closest('tr');
+      const id = $r.attr('data-id');
+      const borrower = $r.attr('data-borrower');
+      const qty = $r.attr('data-qty');
+      const active = $r.attr('data-active') === '1';
+
+      Swal.fire({
+        title: 'แก้ไขรายการยืม-คืน',
+        width: 500,
+        html: `
+          <div class="text-start">
+            <div class="mb-3">
+              <label class="form-label">ผู้ยืม</label>
+              <input id="editBorrower" class="form-control" value="${escapeHtml(borrower)}">
+            </div>
+            <div class="mb-3">
+              <label class="form-label">จำนวนอุปกรณ์</label>
+              <input id="editQty" type="number" min="1" step="1" class="form-control" value="${escapeHtml(qty)}">
+            </div>
+            <hr>
+            ${active ? `
+              <div class="form-check text-start">
+                <input class="form-check-input" type="checkbox" id="editReturned">
+                <label class="form-check-label text-success fw-semibold" for="editReturned">
+                  <i class="fa-solid fa-check-circle me-1"></i> บันทึกว่าคืนอุปกรณ์แล้ว
+                </label>
+              </div>
+              <div class="small text-muted mt-2">เมื่อเลือก ระบบจะบันทึกวันที่คืน และเพิ่มจำนวนอุปกรณ์กลับเข้าสต็อก</div>
+            ` : `
+              <div class="alert alert-success mb-0"><i class="fa-solid fa-check-circle me-1"></i> รายการนี้คืนอุปกรณ์แล้ว</div>
+            `}
+          </div>
+        `,
+        showCancelButton: true,
+        confirmButtonText: 'บันทึกข้อมูล',
+        cancelButtonText: 'ยกเลิก',
+        confirmButtonColor: '#0d6efd',
+        preConfirm: () => {
+          const bName = $('#editBorrower').val().trim();
+          const newQty = Number($('#editQty').val());
+          if (!bName) { Swal.showValidationMessage('กรุณาระบุชื่อผู้ยืม'); return false; }
+          if (!Number.isInteger(newQty) || newQty < 1) { Swal.showValidationMessage('จำนวนต้องตั้งแต่ 1 ขึ้นไป'); return false; }
+          return { bName, newQty, markReturned: active && $('#editReturned').is(':checked') };
+        }
+      }).then(async (result) => {
+        if (!result.isConfirmed) return;
+        const { data: res, error } = await sb.rpc('admin_update_transaction', {
+          p_token: adminSession.token,
+          p_trans_id: id,
+          p_borrower_name: result.value.bName,
+          p_qty: result.value.newQty,
+          p_mark_returned: result.value.markReturned
+        });
+        if (error) return Swal.fire('ผิดพลาด', error.message, 'error');
+        if (handleAuthError(res)) return;
+        if (res.status === 'success') {
+          Swal.fire({ title: 'บันทึกสำเร็จ', text: res.message, icon: 'success', timer: 1200, showConfirmButton: false });
+          await loadAllAdminData();
+        } else {
+          Swal.fire('ไม่สามารถบันทึกได้', res.message, 'error');
+        }
+      });
+    });
+
+    // ลบประวัติการยืม-คืน (เดี่ยว / หลายรายการ)
+    $('#txnTable tbody').on('click', '.btn-txn-delete', function () {
+      const $r = $(this).closest('tr');
+      const id = $r.attr('data-id'), active = $r.attr('data-active') === '1';
+      Swal.fire({
+        title: 'ลบรายการนี้?',
+        html: `<b>${escapeHtml($r.attr('data-equipment'))}</b> × ${escapeHtml($r.attr('data-qty'))}<br>` +
+              `<span class="text-muted small">ผู้ยืม: ${escapeHtml($r.attr('data-borrower'))}</span><br><br>` +
+              (active ? 'รายการนี้<b>ยังไม่คืน</b> ระบบจะเพิ่มจำนวนคงเหลือกลับเข้าสต็อกให้ก่อนลบ<br>' : '') +
+              'การลบไม่สามารถย้อนกลับได้',
+        icon: 'warning', showCancelButton: true, confirmButtonColor: '#dc3545', confirmButtonText: 'ลบ', cancelButtonText: 'ยกเลิก'
+      }).then(async (r) => {
+        if (!r.isConfirmed) return;
+        const { data: res, error } = await sb.rpc('admin_delete_transactions_batch', { p_token: adminSession.token, p_trans_ids: [id] });
+        if (error) return Swal.fire('ผิดพลาด', error.message, 'error');
+        if (handleAuthError(res)) return;
+        if (res.status === 'success') {
+          Swal.fire({ title: 'ลบแล้ว', icon: 'success', timer: 1000, showConfirmButton: false });
+          await loadAllAdminData();
+        } else {
+          Swal.fire('ลบไม่ได้', res.message, 'error');
+        }
+      });
+    });
+
+    $('#txnBulkDeleteBtn').on('click', function () {
+      const items = txnDataTable.$('.txn-row-check:checked', { search: 'applied' }).map((_, el) => {
+        const $r = $(el).closest('tr');
+        return {
+          id: $r.attr('data-id'),
+          active: $r.attr('data-active') === '1',
+          html: `${escapeHtml($r.attr('data-equipment'))} × ${escapeHtml($r.attr('data-qty'))} <span class="text-muted">— ${escapeHtml($r.attr('data-borrower'))}</span>`
+        };
+      }).get();
+      if (!items.length) return;
+
+      const activeN = items.filter(i => i.active).length;
+      const preview = items.slice(0, 8).map(i => `<li>${i.html}</li>`).join('');
+      const more = items.length > 8 ? `<li class="text-muted">และอีก ${items.length - 8} รายการ</li>` : '';
+
+      Swal.fire({
+        title: `ลบ ${items.length} รายการ?`,
+        html: `<ul class="text-start small mb-3" style="max-height:200px;overflow:auto">${preview}${more}</ul>` +
+              (activeN ? `มี <b>${activeN} รายการที่ยังไม่คืน</b> ระบบจะเพิ่มจำนวนคงเหลือกลับเข้าสต็อกให้ก่อนลบ<br>` : '') +
+              'การลบไม่สามารถย้อนกลับได้',
+        icon: 'warning', showCancelButton: true, confirmButtonColor: '#dc3545', confirmButtonText: `ลบ ${items.length} รายการ`, cancelButtonText: 'ยกเลิก'
+      }).then(async (r) => {
+        if (!r.isConfirmed) return;
+        const { data: res, error } = await sb.rpc('admin_delete_transactions_batch', {
+          p_token: adminSession.token, p_trans_ids: items.map(i => i.id)
+        });
+        if (error) return Swal.fire('ผิดพลาด', error.message, 'error');
+        if (handleAuthError(res)) return;
+        if (res.status === 'success') {
+          Swal.fire({ title: 'ลบแล้ว', text: res.message, icon: 'success', timer: 1200, showConfirmButton: false });
+          await loadAllAdminData();
+        } else {
+          Swal.fire('ลบไม่ได้', res.message, 'error');
+        }
+      });
+    });
+
+    function exportTransactionsCSV() {
+      const eqMap = Object.fromEntries(equipments.map(e => [e.id, e.name]));
+      const header = ['TransactionID', 'EquipmentID', 'EquipmentName', 'BorrowerName', 'BorrowDate', 'Qty', 'ReturnDate', 'Status'];
+      const body = transactions.map(t => [
+        t.transaction_id, t.equipment_id || '', eqMap[t.equipment_id] || '',
+        t.borrower_name, formatThaiDateTime(t.borrow_date), t.qty, formatThaiDateTime(t.return_date), t.status
+      ]);
+      downloadCSVFile(`transactions_${new Date().toISOString().slice(0, 10)}.csv`, [header, ...body]);
+    }
+
+    // ---------- ออกจากระบบ ----------
+    $('#logoutBtn').on('click', () => {
+      Swal.fire({
+        title: 'ออกจากระบบ?', text: 'คุณต้องการออกจากระบบแอดมินใช่หรือไม่',
+        icon: 'question', showCancelButton: true, confirmButtonColor: '#dc3545', cancelButtonText: 'ยกเลิก', confirmButtonText: 'ออกจากระบบ'
+      }).then(r => {
+        if (r.isConfirmed) {
+          sessionStorage.removeItem('multiborrow_admin');
+          window.location.href = 'index.html';
+        }
+      });
+    });
+
+    // ---------- เริ่มทำงาน ----------
+    (async function init() {
+      const ok = await ensureAdminAuth();
+      if (ok) {
+        switchAdminSection('equipment');
+        await loadAllAdminData();
+      }
+    })();
+  </script>
+</body>
+</html>
