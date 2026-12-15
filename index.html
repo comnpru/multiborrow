@@ -882,8 +882,7 @@
     
     if (page === 'dashboard' || page === 'history') {
       if (!currentUser) {
-        const loggedIn = await performLogin('เข้าใช้งานด้วยชื่อผู้ใช้งานและรหัสผ่านของ
-Single Sign-On (SSO) มหาวิทยาลัยราชภัฏนครปฐม');
+        const loggedIn = await performLogin('เข้าใช้งานด้วย Single Sign-On (SSO) มหาวิทยาลัยราชภัฏนครปฐม');
         if (!loggedIn) return;
       }
     }
