@@ -289,7 +289,7 @@
     // =========================================================================
   const SUPABASE_URL = 'https://cmqyptjxgjgzkmjjphah.supabase.co';
   const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNtcXlwdGp4Z2pnemttampwaGFoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyMTIxNjIsImV4cCI6MjExMjc4ODE2Mn0.Cs5DF9AJaBEaAe3dnGhyJceA7N-A4wbm8P68G_tiBVc';
-  const SSO_API_URL = `${SUPABASE_URL}/functions/v1/npru-sso`;
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     const LATE_DAYS = 7;
     const eqModal = new bootstrap.Modal('#equipmentModal');
